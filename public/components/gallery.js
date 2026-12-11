@@ -51,6 +51,7 @@ export function initGallery({ lightbox, reduceMotion }) {
     grid.innerHTML = items.map(card).join("") || '<p class="gallery-note">הפרויקטים יעלו בקרוב.</p>';
     applyFilter(current, true);
     initReveal(reduceMotion, grid);
+    grid.dispatchEvent(new CustomEvent("gallery:render"));
   };
 
   const applyFilter = (cat, instant = false) => {
@@ -71,6 +72,7 @@ export function initGallery({ lightbox, reduceMotion }) {
       });
       if (moreBtn) moreBtn.hidden = !limited || els.length <= INITIAL;
       requestAnimationFrame(() => els.forEach(el => el.classList.remove("is-hiding")));
+      grid.dispatchEvent(new CustomEvent("gallery:filter"));
     };
     if (instant || reduceMotion) return run();
     els.forEach(el => el.classList.add("is-hiding"));

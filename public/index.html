@@ -27,9 +27,15 @@
 <link rel="icon" href="assets/img/logo-mark.svg" type="image/svg+xml">
 <link rel="preload" as="font" type="font/woff2" href="assets/fonts/frank-ruhl-libre-hebrew-wght-normal.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="assets/fonts/assistant-hebrew-wght-normal.woff2" crossorigin>
-<link rel="preload" as="image" href="assets/img/hero-poster.jpg" media="(min-width: 901px)">
-<link rel="preload" as="image" href="assets/img/hero-poster-mobile.jpg" media="(max-width: 900px)">
+<link rel="preload" as="image" href="assets/build/kitchen-hero.webp" media="(min-width: 901px), (orientation: landscape)">
+<link rel="preload" as="image" href="assets/build/kitchen-hero-portrait.webp" media="(max-width: 900px) and (orientation: portrait)">
 <link rel="stylesheet" href="styles/main.css">
+<!-- boot.js runs before the first paint: marks the page for motion (or not) so nothing jumps -->
+<script src="boot.js"></script>
+<!-- Motion libraries, self-hosted (the CSP allows this site only): GSAP 3 + ScrollTrigger, Lenis smooth scrolling -->
+<script src="vendor/gsap.min.js" defer></script>
+<script src="vendor/ScrollTrigger.min.js" defer></script>
+<script src="vendor/lenis.min.js" defer></script>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -67,6 +73,21 @@
 </svg>
 <a class="skip-link" href="#main">דילוג לתוכן הראשי</a>
 
+<!-- Opening curtain: once per visit. It holds while the 3D kitchen gets ready, then opens like a cinema gate
+     (components/cinema.js). Without scripts it fades away by itself (CSS). -->
+<div class="intro" aria-hidden="true">
+  <div class="intro-gate intro-gate-top"></div>
+  <div class="intro-gate intro-gate-bottom"></div>
+  <div class="intro-inner">
+    <svg class="intro-mark" viewBox="0 0 690.667 692.667"><use href="#i-kovo"/></svg>
+    <span class="intro-word">KOVO</span>
+  </div>
+  <div class="intro-line"></div>
+</div>
+
+<!-- Custom cursor (desktop mouse only, decorative) -->
+<div class="cursor" aria-hidden="true"><span class="cursor-dot"></span><span class="cursor-ring"><span class="cursor-label"></span></span></div>
+
 <!-- ============ HEADER ============ -->
 <header class="site-header" id="siteHeader">
   <div class="header-inner">
@@ -77,8 +98,8 @@
 
     <nav class="main-nav" id="mainNav" aria-label="ניווט ראשי">
       <ul>
-        <li><a href="#projects">פרויקטים</a></li>
         <li><a href="#design">עצבו מטבח</a></li>
+        <li><a href="#projects">פרויקטים</a></li>
         <li><a href="#about">הסיפור</a></li>
         <li><a href="#contact">צור קשר</a></li>
       </ul>
@@ -95,83 +116,82 @@
   </div>
 </header>
 
+<!-- Chapters of the page (wide screens with motion; components/cinema.js lights the one on screen) -->
+<nav class="chapters" aria-label="פרקים בעמוד">
+  <ol>
+    <li><a href="#top"><span class="ch-num">01</span><span class="ch-name">הפתיחה</span></a></li>
+    <li><a href="#build"><span class="ch-num">02</span><span class="ch-name">איך נולד מטבח</span></a></li>
+    <li><a href="#design"><span class="ch-num">03</span><span class="ch-name">עצבו מטבח</span></a></li>
+    <li><a href="#projects"><span class="ch-num">04</span><span class="ch-name">פרויקטים</span></a></li>
+    <li><a href="#about"><span class="ch-num">05</span><span class="ch-name">הסיפור</span></a></li>
+    <li><a href="#process"><span class="ch-num">06</span><span class="ch-name">התהליך</span></a></li>
+    <li><a href="#contact"><span class="ch-num">07</span><span class="ch-name">בואו נדבר</span></a></li>
+  </ol>
+</nav>
+
 <main id="main">
 
-<!-- ============ HERO ============ -->
-<section class="hero" id="top" aria-label="פתיחה">
-  <!--
-    hero-desktop.webm / .mp4 = the KOVO reel framed for wide screens (16:9), VP9 with an H.264 fallback.
-    hero-mobile.mp4  = the original vertical reel, used up to 900px wide. Both muted, no audio track.
-  -->
-  <div class="hero-media">
-    <video class="hero-video" id="heroVideo"
-           autoplay muted loop playsinline preload="metadata"
-           poster="assets/img/hero-poster.jpg"
-           data-src-webm="assets/video/hero-desktop.webm"
-           data-src="assets/video/hero-desktop.mp4"
-           data-src-mobile="assets/video/hero-mobile.mp4"
-           data-poster-mobile="assets/img/hero-poster-mobile.jpg"
-           aria-hidden="true"></video>
-    <picture><source media="(max-width: 900px)" srcset="assets/img/hero-poster-mobile.jpg"><img class="hero-fallback" src="assets/img/hero-poster.jpg" alt="" aria-hidden="true"></picture>
-    <div class="hero-shade"></div>
+<!-- ============ STORY: a 3D kitchen that is drawn, built and lit as you scroll ============
+     One sticky stage (components/kitchen3d, driven by components/cinema.js) sits behind the opening and
+     "how a kitchen is born". The poster is a still of the same 3D kitchen: it is the first paint, and the
+     whole picture where WebGL or motion is off. Without motion the five steps are a plain list with stills. -->
+<div class="story" id="story">
+  <div class="story-stage" aria-hidden="true">
+    <picture class="story-poster">
+      <source media="(max-width: 900px) and (orientation: portrait)" srcset="assets/build/kitchen-hero-portrait.webp">
+      <img src="assets/build/kitchen-hero.webp" alt="" width="1920" height="1080" fetchpriority="high" decoding="async">
+    </picture>
+    <div class="story-shots"></div>
+    <canvas class="story-canvas"></canvas>
+    <div class="story-veil"></div>
+    <div class="story-shade"></div>
+    <span class="story-tag">הדמיית תלת־ממד</span>
   </div>
 
-  <div class="hero-content wrap">
-    <p class="hero-kicker">מטבחים בהתאמה אישית · קצרין ורמת הגולן</p>
-    <h1 class="hero-title">
-      <span class="line">מטבחים שנולדו מתשוקה,</span>
-      <span class="line">עוצבו בדיוק, ונבנו עבורכם.</span>
-    </h1>
-    <p class="hero-sub">תכנון מדויק, חומרי גלם איכותיים ומטבח שנועד להחזיק לאורך שנים.</p>
-    <a class="btn btn-light hero-cta" href="#contact">לתיאום פגישה</a>
-  </div>
-
-  <button type="button" class="hero-pause" id="heroPause" aria-pressed="false" aria-label="עצירת סרטון הרקע" hidden>
-    <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
-    <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
-  </button>
-</section>
-
-<!-- ============ STATEMENT ============ -->
-<section class="statement" id="intro" aria-label="על הסטודיו">
-  <div class="wrap">
-    <p class="statement-text reveal"><span>מהשרטוט הראשון</span> <span>ועד הידית האחרונה.</span></p>
-  </div>
-</section>
-
-<!-- ============ PROJECTS ============ -->
-<section class="section projects" id="projects" aria-labelledby="galTitle">
-  <div class="wrap">
-    <header class="section-head section-head-split reveal">
-      <div>
-        <p class="label"><span class="label-num">01</span>פרויקטים</p>
-        <h2 id="galTitle" class="section-title">כל פרויקט מתחיל ברעיון</h2>
-        <p class="section-note">התמונות כאן הן תמונות השראה זמניות. צילומי פרויקטים של KOVO יעלו בקרוב.</p>
+  <section class="hero" id="top" aria-label="פתיחה">
+    <div class="hero-content wrap">
+      <p class="hero-kicker">מטבחים בהתאמה אישית · קצרין ורמת הגולן</p>
+      <h1 class="hero-title">
+        <span class="line">מטבחים שנולדו מתשוקה,</span>
+        <span class="line">עוצבו בדיוק, ונבנו עבורכם.</span>
+      </h1>
+      <p class="hero-sub">תכנון מדויק, חומרי גלם איכותיים ומטבח שנועד להחזיק לאורך שנים.</p>
+      <div class="hero-actions">
+        <a class="btn btn-light hero-cta" href="#contact" data-magnetic>לתיאום פגישה</a>
+        <a class="hero-link" href="#design">עצבו מטבח בעצמכם</a>
       </div>
-      <div class="filters" role="group" aria-label="סינון פרויקטים">
-        <button class="filter is-active" data-filter="all" aria-pressed="true">הכל</button>
-        <button class="filter" data-filter="modern" aria-pressed="false">מודרניים</button>
-        <button class="filter" data-filter="wood" aria-pressed="false">מטבחי עץ</button>
-        <button class="filter" data-filter="light" aria-pressed="false">בהירים</button>
-        <button class="filter" data-filter="storage" aria-pressed="false">אחסון ומזווה</button>
-        <button class="filter" data-filter="stone" aria-pressed="false">אבן ופרטים</button>
-      </div>
-    </header>
-
-    <!-- Gallery items come from config/projects.js; see components/gallery.js -->
-    <div class="gallery" id="gallery"></div>
-    <div class="gallery-more">
-      <button type="button" class="text-btn" id="galleryMore" hidden>לכל הפרויקטים</button>
     </div>
-  </div>
-</section>
+    <a class="hero-scroll" href="#build" aria-label="גללו לסיפור"><span class="hero-scroll-text" aria-hidden="true">גללו</span><span class="hero-scroll-line" aria-hidden="true"></span></a>
+  </section>
+
+  <section class="build" id="build" aria-labelledby="buildTitle">
+    <div class="build-sticky">
+      <div class="build-head wrap">
+        <p class="label">איך נולד מטבח</p>
+        <h2 id="buildTitle" class="visually-hidden">איך נבנה מטבח, שלב אחרי שלב</h2>
+        <p class="build-count" aria-hidden="true"><span class="build-count-now">01</span><span class="build-count-sep"></span><span>05</span></p>
+      </div>
+      <p class="build-statement" data-scrub-words><span>מהשרטוט הראשון</span> <span>ועד הידית האחרונה.</span></p>
+      <ol class="build-steps">
+        <li class="build-step"><img class="build-shot" src="assets/build/step-1.webp" alt="" width="1200" height="800" loading="lazy" decoding="async"><span class="build-num" aria-hidden="true">01</span><h3 class="build-title"><span class="build-l1">הכל מתחיל בשרטוט.</span><span class="build-l2">מדידה של החלל ותכנון מדויק, עוד לפני שנחתך הלוח הראשון.</span></h3></li>
+        <li class="build-step"><img class="build-shot" src="assets/build/step-2.webp" alt="" width="1200" height="800" loading="lazy" decoding="async"><span class="build-num" aria-hidden="true">02</span><h3 class="build-title"><span class="build-l1">ארונות שנבנים למידות.</span><span class="build-l2">גופי הארונות, הארונות הגבוהים והאי, בהתאמה מלאה לחלל שלכם.</span></h3></li>
+        <li class="build-step"><img class="build-shot" src="assets/build/step-3.webp" alt="" width="1200" height="800" loading="lazy" decoding="async"><span class="build-num" aria-hidden="true">03</span><h3 class="build-title"><span class="build-l1">חזיתות בקו אחד נקי.</span><span class="build-l2">דלתות ומגירות בחומר ובגוון שבחרתם, עם מרווחים מדויקים.</span></h3></li>
+        <li class="build-step"><img class="build-shot" src="assets/build/step-4.webp" alt="" width="1200" height="800" loading="lazy" decoding="async"><span class="build-num" aria-hidden="true">04</span><h3 class="build-title"><span class="build-l1">כל דבר במקומו.</span><span class="build-l2">משטח עבודה, חיפוי, כיור ומכשירים: כל פרט מתוכנן מראש.</span></h3></li>
+        <li class="build-step"><img class="build-shot" src="assets/build/step-5.webp" alt="" width="1200" height="800" loading="lazy" decoding="async"><span class="build-num" aria-hidden="true">05</span><h3 class="build-title"><span class="build-l1">מוכן לחיים.</span><span class="build-l2">מטבח שנבנה עבורכם, ונועד להחזיק לאורך שנים.</span></h3></li>
+      </ol>
+      <p class="build-note">הדמיית תלת־ממד להמחשה של תהליך העבודה.</p>
+      <div class="build-bar" aria-hidden="true"><span class="build-bar-fill"></span></div>
+    </div>
+  </section>
+</div>
 
 <!-- ============ KITCHEN DESIGNER ============ -->
 <section class="section designer" id="design" aria-labelledby="designTitle">
   <div class="wrap">
     <header class="section-head reveal">
-      <p class="label"><span class="label-num">02</span>עיצוב מטבח</p>
-      <h2 id="designTitle" class="section-title">בחרו צבעים וחומרים, וראו את המטבח משתנה</h2>
+      <p class="designer-kicker" data-split>עכשיו תורכם.</p>
+      <p class="label"><span class="label-num">01</span>עיצוב מטבח</p>
+      <h2 id="designTitle" class="section-title" data-split>בחרו צבעים וחומרים, וראו את המטבח משתנה</h2>
       <p class="section-intro">התחילו מסגנון מוכן או שנו כל אזור בעצמכם. כשהשילוב מוצא חן בעיניכם, שלחו אותו אלינו בוואטסאפ.</p>
     </header>
 
@@ -184,10 +204,15 @@
           <div class="stage-loading" role="status"><span class="stage-spinner" aria-hidden="true"></span><p>טוען את ההדמיה...</p></div>
           <button type="button" class="stage-compare" data-dz-compare aria-label="לפני / אחרי – החזיקו כדי לראות את התמונה המקורית">לפני / אחרי</button>
         </div>
-        <p class="stage-note">הדמיה דו־ממדית על גבי תמונת השראה, לא הדמיית תלת־ממד. הגוונים על המסך הם להמחשה, ואת החומרים האמיתיים נראה יחד בפגישה.</p>
+        <p class="stage-note">הדמיית תלת־ממד להמחשה. גררו כדי להסתכל מסביב. הגוונים על המסך מקורבים, ואת החומרים האמיתיים נראה יחד בפגישה.</p>
       </div>
 
       <div class="designer-panel">
+        <div class="dz-block" data-dz-size-block hidden>
+          <h3 class="dz-heading" id="dzSizeTitle">גודל המטבח</h3>
+          <div class="dz-sizes" role="radiogroup" aria-labelledby="dzSizeTitle" data-dz-sizes></div>
+        </div>
+
         <div class="dz-block">
           <h3 class="dz-heading">סגנון</h3>
           <div class="dz-chips" data-dz-styles></div>
@@ -211,7 +236,7 @@
           <ul class="dz-summary" data-dz-summary></ul>
         </details>
 
-        <a class="btn btn-solid btn-block dz-send" href="https://wa.me/972555035890" target="_blank" rel="noopener noreferrer" data-dz-send>
+        <a class="btn btn-solid btn-block dz-send" data-magnetic href="https://wa.me/972555035890" target="_blank" rel="noopener noreferrer" data-dz-send>
           <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-whatsapp"></use></svg>
           שלחו את העיצוב ל־KOVO
         </a>
@@ -223,15 +248,58 @@
   </div>
 </section>
 
+<!-- ============ PROJECTS ============ -->
+<section class="section projects" id="projects" aria-labelledby="galTitle">
+  <div class="wrap">
+    <header class="section-head projects-head reveal">
+      <p class="label"><span class="label-num">02</span>פרויקטים</p>
+      <h2 id="galTitle" class="section-title" data-split>כל פרויקט מתחיל ברעיון</h2>
+      <p class="section-note">התמונות כאן הן תמונות השראה זמניות. צילומי פרויקטים של KOVO יעלו בקרוב.</p>
+    </header>
+  </div>
+
+  <!-- Reel: selected projects in a horizontal, scroll-driven gallery (motion only, decorative: the grid below has
+       every project with its text). Panels come from config/projects.js (reel: 1, 2, ...), built by cinema.js. -->
+  <div class="reel" aria-hidden="true">
+    <div class="reel-sticky">
+      <div class="reel-track"></div>
+      <div class="reel-ui wrap">
+        <p class="reel-count"><span class="reel-now">01</span><span class="reel-sep"></span><span class="reel-total">01</span></p>
+        <span class="reel-bar"><span class="reel-bar-fill"></span></span>
+        <p class="reel-note">תמונות השראה</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="filters-row">
+      <div class="filters" role="group" aria-label="סינון פרויקטים">
+        <button class="filter is-active" data-filter="all" aria-pressed="true">הכל</button>
+        <button class="filter" data-filter="modern" aria-pressed="false">מודרניים</button>
+        <button class="filter" data-filter="wood" aria-pressed="false">מטבחי עץ</button>
+        <button class="filter" data-filter="light" aria-pressed="false">בהירים</button>
+        <button class="filter" data-filter="storage" aria-pressed="false">אחסון ומזווה</button>
+        <button class="filter" data-filter="stone" aria-pressed="false">אבן ופרטים</button>
+      </div>
+    </div>
+
+    <!-- Gallery items come from config/projects.js; see components/gallery.js -->
+    <div class="gallery" id="gallery"></div>
+    <div class="gallery-more">
+      <button type="button" class="text-btn" id="galleryMore" hidden>לכל הפרויקטים</button>
+    </div>
+  </div>
+</section>
+
 <!-- ============ STORY ============ -->
 <section class="section about" id="about" aria-labelledby="aboutTitle">
   <div class="wrap about-grid">
-    <figure class="about-media reveal">
-      <img src="assets/img/craft-hands-table-saw.webp" alt="ידיים של נגר מובילות לוח עץ על מסור שולחן" loading="lazy" width="1000" height="1250">
+    <figure class="about-media">
+      <img class="about-img" src="assets/img/craft-hands-table-saw.webp" alt="ידיים של נגר מובילות לוח עץ על מסור שולחן" loading="lazy" width="1000" height="1250">
     </figure>
     <div class="about-text reveal">
       <p class="label"><span class="label-num">03</span>הסטודיו</p>
-      <h2 id="aboutTitle" class="section-title">הסיפור שלנו – KOVO</h2>
+      <h2 id="aboutTitle" class="section-title" data-split>הסיפור שלנו – KOVO</h2>
       <p class="about-lead"><strong>KOVO נולדה מתוך אהבה אמיתית למטבחים, לנגרות וליצירת חללים שהופכים לבית.</strong></p>
       <p>אני אור ביטון, בן 27, יזם ומייסד KOVO. את העסק הקמתי מתוך תשוקה לעולם המטבחים, מתוך רצון ליצור משהו מעבר למטבח יפה – ליצור מקום שבו עיצוב, איכות, מקצועיות ושירות נפגשים.</p>
       <p>אנחנו מאמינים שמטבח הוא הרבה יותר מרהיט. הוא הלב של הבית, המקום שבו נוצרים רגעים, זיכרונות וחוויות. לכן, כל מטבח שאנחנו יוצרים מתחיל בהקשבה, בהבנת הצרכים של הלקוח ובחשיבה על כל פרט, מהעיצוב הראשוני ועד לגימור האחרון.</p>
@@ -247,7 +315,7 @@
     <header class="process-head reveal">
       <div>
         <p class="label"><span class="label-num">04</span>תהליך העבודה</p>
-        <h2 id="processTitle" class="section-title">מהרעיון ועד המטבח שלכם.</h2>
+        <h2 id="processTitle" class="section-title" data-split>מהרעיון ועד המטבח שלכם.</h2>
       </div>
       <p class="process-intro">תהליך מדויק, אישי ומוקפד, שבו כל פרט נבחר ונבנה מתוך מחשבה.</p>
     </header>
@@ -266,7 +334,7 @@
   <div class="wrap">
     <header class="section-head reveal">
       <p class="label"><span class="label-num">05</span>לקוחות</p>
-      <h2 id="testTitle" class="section-title">מספרים עלינו</h2>
+      <h2 id="testTitle" class="section-title" data-split>מספרים עלינו</h2>
     </header>
     <div class="quotes">
       <figure class="quote reveal">
@@ -290,7 +358,7 @@
   <div class="wrap contact-grid">
     <div class="contact-info reveal">
       <p class="label"><span class="label-num">06</span>צור קשר</p>
-      <h2 id="contactTitle" class="section-title">מתחילים לתכנן את הדבר הבא שלכם</h2>
+      <h2 id="contactTitle" class="section-title" data-split>מתחילים לתכנן את הדבר הבא שלכם</h2>
       <p class="contact-lead">ספרו לנו בכמה מילים על המטבח שאתם מחפשים. נחזור אליכם לתיאום שיחת היכרות.</p>
       <ul class="contact-links">
         <li><span class="cl-label">טלפון</span><a href="tel:+972555035890" dir="ltr">055-503-5890</a></li>
@@ -338,7 +406,7 @@
         <label for="fMsg">הודעה <span class="field-optional">(לא חובה)</span></label>
         <textarea id="fMsg" name="message" rows="4" placeholder="גודל החלל, לוח זמנים, השראות..."></textarea>
       </div>
-      <button class="btn btn-solid btn-block" type="submit">שליחת פנייה</button>
+      <button class="btn btn-solid btn-block" type="submit" data-magnetic>שליחת פנייה</button>
       <p class="form-status" id="formStatus" role="status" aria-live="polite"></p>
       <p class="form-privacy">הפרטים נשלחים ל־KOVO במייל ומשמשים רק כדי לחזור אליכם בנוגע לפנייה. מסירת הפרטים היא מרצון, אבל בלי שם וטלפון לא נוכל לחזור אליכם. פרטים נוספים ב<a href="privacy.html">מדיניות הפרטיות</a>.</p>
     </form>
@@ -359,8 +427,8 @@
     </div>
     <nav aria-label="ניווט באתר">
       <ul class="footer-list">
-        <li><a href="#projects">פרויקטים</a></li>
         <li><a href="#design">עצבו מטבח</a></li>
+        <li><a href="#projects">פרויקטים</a></li>
         <li><a href="#about">הסיפור</a></li>
         <li><a href="#process">תהליך העבודה</a></li>
         <li><a href="#contact">צור קשר</a></li>
@@ -372,6 +440,7 @@
       <li><a href="https://www.instagram.com/kovo.kitchen/" target="_blank" rel="noopener noreferrer" data-instagram>אינסטגרם</a></li>
     </ul>
   </div>
+  <div class="wrap footer-giant" aria-hidden="true"><span></span></div>
   <div class="wrap footer-bottom">
     <span>© <span id="year">2026</span> KOVO. כל הזכויות שמורות.</span>
     <nav class="legal-links" aria-label="מידע משפטי ונגישות">

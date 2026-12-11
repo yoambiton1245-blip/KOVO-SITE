@@ -12,7 +12,8 @@ import { SITE } from "../public/config/site.config.js";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PUB = path.join(ROOT, "public");
 const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(d => d.isDirectory() ? walk(path.join(dir, d.name)) : [path.join(dir, d.name)]);
-const files = walk(PUB).filter(f => /\.(html|js)$/.test(f)).map(f => ({ f: path.relative(ROOT, f), s: fs.readFileSync(f, "utf8") }));
+// public/vendor holds third-party libraries (GSAP, Lenis) whose licence headers name their authors
+const files = walk(PUB).filter(f => /\.(html|js)$/.test(f) && !f.includes(`${path.sep}vendor${path.sep}`)).map(f => ({ f: path.relative(ROOT, f), s: fs.readFileSync(f, "utf8") }));
 const digits = v => v.replace(/\D/g, "");
 const PHONE = digits(SITE.phoneE164);                    // 972555035890
 const WA = digits(SITE.whatsappUrl);                      // 972555035890

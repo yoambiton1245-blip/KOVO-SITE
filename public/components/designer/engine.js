@@ -11,6 +11,7 @@
  * Changing an area therefore never touches pixels outside its mask.
  */
 import { FINISHES, findOption } from "../../shared/kitchenCatalog.js";
+import { registerEmbeddedImages, hasEmbedded, embeddedUrl, embeddedBitmap } from "../embeddedImages.js";
 
 const TEX_BASE = "assets/designer/textures/";
 const TEX_SIZE = 512;
@@ -36,9 +37,8 @@ const loadImg = src => new Promise((res, rej) => {
   img.src = src;
 });
 
-/** Optional in-memory copies of images (data: URLs), e.g. for embedded previews. */
-const EMBEDDED = new Map();
-export function registerEmbeddedImages(map) { for (const [k, v] of Object.entries(map)) EMBEDDED.set(k, v); }
+/** Optional in-memory copies of images (data: URLs), e.g. for embedded previews: see ../embeddedImages.js. */
+export { registerEmbeddedImages };
 
 /**
  * Load an image so the canvas can read its pixels without "tainting" it.
@@ -48,15 +48,11 @@ export function registerEmbeddedImages(map) { for (const [k, v] of Object.entrie
  *  3. A plain <img> as the last resort (works on the normal same-origin site).
  */
 const loadImage = async src => {
-  if (EMBEDDED.has(src)) {
-    const dataUrl = EMBEDDED.get(src);
+  if (hasEmbedded(src)) {
     try { // decode bytes locally: no network request and no img-src needed
-      const [head, b64] = dataUrl.split(",");
-      const bin = atob(b64), bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      return await createImageBitmap(new Blob([bytes], { type: head.slice(5, head.indexOf(";")) }));
+      return await embeddedBitmap(src);
     } catch {
-      return loadImg(dataUrl);
+      return loadImg(embeddedUrl(src));
     }
   }
   try {

@@ -11,7 +11,7 @@ and when he must click something, give one step at a time.
 - `public/config/site.config.js` – **the single source** for phone, WhatsApp, Instagram and email. The HTML repeats them only where scripts can't reach (tel: links, JSON-LD); `test/contact.test.js` checks they all match.
 - `public/config/projects.js` – gallery items. `small` + `width` give the browser an 800px version (`*-800.webp`) for phones.
 - Fonts are self-hosted in `public/assets/fonts/` (variable woff2, Hebrew + Latin, OFL licences next to them). No Google Fonts: the CSP allows `'self'` only.
-- Hero video: `hero-desktop.webm` (VP9) with `hero-desktop.mp4` (H.264) fallback, `hero-mobile.mp4` on phones; loads after the page `load` event.
+- The hero video was removed (Dec 2026, owner approved) and replaced by the 3D kitchen story. The old files are still in `assets/video/` but nothing uses them.
 
 ## Commands
 - `npm test` – tests (node:test). Must pass before any push.
@@ -44,14 +44,38 @@ JS and CSS are always revalidated, so code changes show up at once.
 ## Design language (redesign, Nov 2026)
 - Minimal editorial / architecture-studio feel. Neutrals only: paper `#F7F4EF`, sand `#EEE8DF`, stone, ink `#1B1916`. Burgundy appears only in the logo.
 - Frank Ruhl Libre (light weights) for display, Assistant for body. Hairlines instead of boxes and cards, generous white space.
-- One primary call to action per area. Section labels "01 —— name". Gentle fade-in only, no flashy effects.
-- Home order: hero (video) → statement → projects → designer → story → process → testimonials → contact → footer.
+- One primary call to action per area. Section labels "01 —— name".
+- Home order (Dec 2026): story (hero headline over the 3D kitchen, then "איך נולד מטבח" in 5 steps) → designer (01) → projects (02: head, horizontal reel, filters + grid) → story/about → process → testimonials → contact → footer. A chapter index (`nav.chapters`) shows on wide screens with motion.
+
+## Cinematic layer (Dec 2026, owner's request)
+- `public/boot.js` (tiny blocking script in `<head>`) sets `html.motion` unless the visitor prefers reduced motion or Save-Data, and `html.play-intro` for the opening curtain (once per visit, never on links with `#…`).
+- Opening (end of `story()` in cinema.js): the curtain (`.intro`, two halves + a hairline that is also the loader) waits for the 3D kitchen (at most ~2.9 s, at least 1.3 s), then opens like a cinema gate; the camera travels in from the far end of the dark room (`VIEWS.entrance`), the exposure comes up, the pendants switch on, then the headline rises. If 3D is not ready in time the poster plays a shorter version. A scroll or key press speeds it up 4x. CSS fallbacks clear the curtain and the dark layer if a script stalls.
+- Scroll feel (owner asked for slightly slower, Dec 2026): Lenis `lerp 0.068`, `wheelMultiplier 0.86`, touch stays native; scrubs are smoothed (story 1.4, parallax 0.6), the build scene is 860svh. Lenis runs on GSAP's ticker and calls `ScrollTrigger.update` (no scroller proxy needed).
+- Reel (`reel()` in cinema.js, replaced the 4-photo showcase): projects with `reel: n` in config/projects.js become large panels on one horizontal track moved by vertical scroll (to the right: RTL). Panel effects (clip reveal, depth scale, photo parallax, caption fade) are computed from the track position, no layout reads while scrolling. Section height is set from the track width on every refresh.
+- `public/components/cinema.js` does all motion with **GSAP 3 + ScrollTrigger** and **Lenis** (mouse/trackpad only; touch keeps native scrolling), self-hosted in `public/vendor/` (CSP: no outside hosts). Free GSAP standard licence (gsap.com/standard-license), Lenis MIT.
+- Pinned scenes are CSS `position: sticky` inside tall sections (`.reel`, `.build`), not ScrollTrigger pin spacers. Every scene has a static layout without `.motion` (reduced motion, no script, libraries failed) – check both.
+- Story scene (`.story` in index.html, `story()` in cinema.js): one sticky stage (`.story-stage`) behind the hero and the build steps. ONE scrubbed GSAP timeline drives the whole story (camera path, build progress, mist, veil, step texts), so every property has a single owner; don't add a second timeline that writes the same things.
+- Stills: `public/assets/build/kitchen-hero*.webp` (poster) and `step-1..5.webp` are renders of the same 3D kitchen, made by `PLAYWRIGHT=<path to playwright/index.mjs> node tools/render-stills.mjs` (PNG into /tmp/kovo-stills, then convert to WebP q82). They are the poster, the reduced-motion layout and the fallback when 3D is off. Re-render if the kitchen changes.
+- The designer section slides up over the end of the build scene (negative top margin under `.motion`).
+- Split text wraps words in `.sw > .sw-i` spans; the exact text is unchanged (hero headline, story, testimonials stay verbatim).
+- Only transform / opacity / clip-path are animated. Custom cursor and magnetic buttons (`data-magnetic`) only for a fine pointer.
+- `cinema.js` re-measures all triggers when the page height changes (ResizeObserver), so gallery loading/filters never break the pinned scenes.
 - Gallery layout comes from `size` in `config/projects.js` (feature / wide / tall / half / small); the first 8 show, the rest behind "לכל הפרויקטים".
 - Text over the hero video must keep AA contrast on the brightest frames; re-measure if the shade or hero text changes.
 
+## 3D kitchen (Dec 2026)
+- `public/components/kitchen3d/kitchen3d.js` builds a procedural kitchen with three.js (PBR materials, soft studio environment, sun through the window with shadows, GTAO on high quality). Used by the home story and by the designer. `materials.js` turns the catalog options into materials; texture maps are in `assets/materials/`, made by `python3 tools/make_materials.py`.
+- `three-kit.js` in `public/vendor/` is a minified bundle of the three.js parts we use (see `tools/three-kit/entry.js` to rebuild). It loads only when 3D starts (dynamic import), never on the first paint.
+- `support.js`: `canUse3D()` needs WebGL2 and no Save-Data. If 3D fails once, `mark3DFailed()` keeps it off for the visit and the site falls back to the stills and the 2D photo designer.
+- Quality "high" only on a fine pointer, width ≥ 900 and 4+ cores; the story lowers quality by itself when frames are slow (`degrade()`).
+- Everything 3D is labelled as a visualisation ("הדמיית תלת־ממד להמחשה"), never as a real KOVO project.
+
 ## Kitchen designer
+- With 3D (`canUse3D()`): the designer shows the 3D kitchen with all six areas, grouped counter/backsplash families, view buttons and drag-to-look. "original" options map to `SIGNATURE` in `shared/kitchenCatalog.js` (`withSignature`). Without 3D it uses the photo engine below.
+- Kitchen sizes (3D only): `SIZES` in kitchenCatalog.js (labels) = `LAYOUTS` in kitchen3d.js (geometry: left wall, tall columns, island, stools, pendants, camera tweaks). `k.setLayout(id)` rebuilds the scene in place; three pendant lights always exist so a size change never recompiles shaders. The size travels in design links (format version 3) and in the WhatsApp message. Sizes are illustrations, never measurements or prices.
+- Every 3D change (material, style, size) dissolves: the old frame is copied to `.stage-fade` and faded out. Choosing a tab moves the camera to that area (`TAB_VIEW`); `.stage-caption` names the open tab's choice.
 - Photo: `public/assets/designer/kitchen-walnut-island.webp` (1200x800, the owner's photo). Areas are PNG masks in `assets/designer/masks/` (outline + colour rules, so stools, faucet, lamp and counter objects are never repainted).
-- Only areas the photo has are offered (`kitchen.areas`); this kitchen is handle-less, so no "handles" tab.
+- 2D photo engine: only areas the photo has are offered (`kitchen.areas`); this kitchen is handle-less, so no "handles" tab there.
 - "Save and link" keeps nothing on a server: the choices are written into the link (`?d=1.<style>.<upper>.<lower>...#design`, see `public/shared/designLink.js`). Only `.` and `:` as separators – WhatsApp turns `~`/`*`/`_` into formatting. Changing option ids breaks old links; bump `VERSION` if the format changes.
 - `components/hashAnchor.js` keeps `#design` on screen while the gallery above it loads (otherwise shared links land on the gallery).
 - The renderer (`engine.js`) caches per-area light maps and painted pixels; output must stay pixel-identical when optimising.

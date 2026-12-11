@@ -36,11 +36,21 @@ test("cache rules: assets for a day, code always revalidated", () => {
   assert.match(header("/(.*)\\.(js|css)", "Cache-Control"), /max-age=0, must-revalidate/);
 });
 
-test("every hero video and poster file exists", () => {
-  const html = read("public/index.html");
-  const refs = [...html.matchAll(/(?:data-src(?:-webm|-mobile)?|poster)="([^"]+)"/g)].map(m => m[1]);
-  assert.ok(refs.some(r => r.endsWith(".webm")) && refs.some(r => r.endsWith(".mp4")), "expected WebM + MP4 sources");
-  for (const r of refs) assert.ok(existsSync(join(PUBLIC, r)), `missing ${r}`);
+test("every image, poster and video the pages reference exists", () => {
+  for (const page of pages) {
+    const html = read(`public/${page}`);
+    const refs = [...html.matchAll(/(?:src|href|poster|srcset)="(assets\/[^"]+)"/g)]
+      .flatMap(m => m[1].split(",").map(s => s.trim().split(" ")[0]));
+    for (const r of refs) assert.ok(existsSync(join(PUBLIC, r)), `${page}: missing ${r}`);
+  }
+});
+
+test("the 3D kitchen is self-hosted and every material map exists", async () => {
+  assert.ok(existsSync(join(PUBLIC, "vendor/three-kit.js")), "public/vendor/three-kit.js (see tools/three-kit/entry.js)");
+  const { CATEGORIES } = await import("../public/shared/kitchenCatalog.js");
+  const maps = new Set(Object.values(CATEGORIES).flatMap(c => c.options.map(o => o.map).filter(Boolean)));
+  maps.add("floor-oak");
+  for (const m of maps) assert.ok(existsSync(join(PUBLIC, "assets/materials", `${m}.webp`)), `missing material map ${m}`);
 });
 
 test("every gallery photo and its smaller version exist", async () => {

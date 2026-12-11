@@ -16,7 +16,7 @@ test("every photo shown on the site has a verified source in IMAGE-CREDITS.md", 
   const files = [
     ...PROJECTS.flatMap(p => [p.image, p.small].filter(Boolean)),
     ...KITCHENS.map(k => k.image),
-    ...[...html.matchAll(/<img[^>]+src="(assets\/img\/[^"]+\.(?:webp|jpe?g|png))"/g)].map(m => m[1]),
+    ...[...html.matchAll(/<img[^>]+src="(assets\/(?:img|build)\/[^"]+\.(?:webp|jpe?g|png))"/g)].map(m => m[1]),
     "assets/img/og-image.jpg"
   ].map(f => basename(f));
   const missing = [...new Set(files)].filter(f => !listed(f));

@@ -852,29 +852,6 @@ html.intro-js .intro { animation: none; }
 .footer-giant span::before { content: "KOVO"; } /* decorative: drawn by CSS, so it is not read or checked as text */
 .footer-giant + .footer-bottom { margin-top: 0; }
 
-/* ---------- Custom cursor (mouse only, decorative) ---------- */
-.cursor { display: none; }
-.has-cursor .cursor { display: block; position: fixed; top: 0; left: 0; z-index: 600; pointer-events: none; opacity: 0; transition: opacity .3s; mix-blend-mode: difference; }
-.has-cursor .cursor.is-on { opacity: 1; }
-.has-cursor .cursor.is-hidden { opacity: 0; }
-.cursor-dot, .cursor-ring { position: fixed; top: 0; left: 0; border-radius: 50%; }
-.cursor-dot { width: 6px; height: 6px; margin: -3px 0 0 -3px; background: #fff; transition: transform .3s var(--ease); }
-.cursor-ring {
-  width: 38px; height: 38px; margin: -19px 0 0 -19px; border: 1px solid rgba(255, 255, 255, .75);
-  display: grid; place-items: center;
-  transition: width .5s var(--ease), height .5s var(--ease), margin .5s var(--ease), background-color .5s var(--ease), border-color .5s var(--ease);
-}
-.cursor.is-link .cursor-ring { width: 64px; height: 64px; margin: -32px 0 0 -32px; background: rgba(255, 255, 255, .1); }
-.cursor.is-link .cursor-dot { transform: scale(0); }
-.cursor.is-down .cursor-ring { width: 30px; height: 30px; margin: -15px 0 0 -15px; }
-.has-cursor .cursor.is-view { mix-blend-mode: normal; }
-.cursor.is-view .cursor-ring { width: 92px; height: 92px; margin: -46px 0 0 -46px; background: var(--paper); border-color: var(--paper); }
-.cursor.is-view .cursor-dot { transform: scale(0); }
-.cursor-label { font-size: .72rem; font-weight: 600; letter-spacing: .14em; color: var(--ink); opacity: 0; transition: opacity .3s; }
-.cursor.is-view .cursor-label { opacity: 1; }
-.has-cursor, .has-cursor :is(a, button, label, summary, [role="tab"], .g-btn) { cursor: none; }
-.has-cursor :is(input, textarea, select, [contenteditable]) { cursor: auto; }
-
 /* ---------- Reveal on scroll (gentle) ---------- */
 .js .reveal { opacity: 0; transform: translateY(16px); transition: opacity 1.2s var(--ease), transform 1.2s var(--ease); }
 .js .reveal.is-visible { opacity: 1; transform: none; }

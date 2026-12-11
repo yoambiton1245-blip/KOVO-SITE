@@ -27,7 +27,7 @@ const scrub = (withLenis, native) => (glide ? withLenis : native);
 export function initCinema() {
   if (!html.classList.contains("motion")) return;
   const { gsap, ScrollTrigger } = window;
-  if (!gsap || !ScrollTrigger) { html.classList.remove("motion", "play-intro"); return; }
+  if (!gsap || !ScrollTrigger) { html.classList.remove("motion"); return; }
 
   gsap.registerPlugin(ScrollTrigger);
   ScrollTrigger.config({ ignoreMobileResize: true });
@@ -117,8 +117,8 @@ function smoothScroll(gsap, ScrollTrigger) {
   if (!Lenis || !fine()) return null;
   // One instance, one clock. Lenis moves the real window scroll, so ScrollTrigger needs no scroller proxy: it is
   // updated on every Lenis frame, and Lenis is stepped by GSAP's ticker (autoRaf off: no second animation loop).
-  // lerp 0.1 = each wheel step eases out over about half a second: smooth, but it answers the wheel at once.
-  const lenis = new Lenis({ lerp: 0.1, wheelMultiplier: 1, smoothWheel: true, autoRaf: false });
+  // lerp 0.12 = each wheel step eases out in well under half a second: smooth, but it answers the wheel at once.
+  const lenis = new Lenis({ lerp: 0.12, wheelMultiplier: 1, smoothWheel: true, autoRaf: false });
   lenis.on("scroll", ScrollTrigger.update);
   const tick = time => lenis.raf(time * 1000);
   gsap.ticker.add(tick);
@@ -233,7 +233,7 @@ function reel(gsap, ScrollTrigger) {
   };
   gsap.to(S, {
     p: 1, ease: "none", onUpdate: apply,
-    scrollTrigger: { trigger: root, start: "top top", end: "bottom bottom", scrub: scrub(0.4, 0.6), invalidateOnRefresh: true }
+    scrollTrigger: { trigger: root, start: "top top", end: "bottom bottom", scrub: scrub(0.3, 0.5), invalidateOnRefresh: true }
   });
   // the first panels open as the scene rises into view
   gsap.fromTo(track, { yPercent: 8 }, { yPercent: 0, ease: "none", scrollTrigger: { trigger: root, start: "top bottom", end: "top top", scrub: scrub(true, 0.3) } });
@@ -336,7 +336,7 @@ function story(gsap, ScrollTrigger) {
     defaults: { ease: "none" },
     onUpdate: draw,
     scrollTrigger: {
-      trigger: root, start: "top top", end: () => "+=" + (hero.offsetHeight + buildScroll()), scrub: scrub(0.5, 0.8), invalidateOnRefresh: true,
+      trigger: root, start: "top top", end: () => "+=" + (hero.offsetHeight + buildScroll()), scrub: scrub(0.3, 0.6), invalidateOnRefresh: true,
       onUpdate: self => {
         const time = self.progress * tl.duration();
         const i = Math.max(1, STEP_AT.filter(t => time >= t - 0.05).length);
@@ -420,9 +420,9 @@ function story(gsap, ScrollTrigger) {
     if (!canUse3D()) { useStills(); return false; }
     try {
       const { createKitchen } = await import("./kitchen3d/kitchen3d.js");
-      const high = fine() && window.innerWidth >= 900 && (navigator.hardwareConcurrency || 4) >= 4;
-      k = await createKitchen(canvas, { quality: high ? "high" : "low", ticker: gsap.ticker });
-      if (entering) canvas.style.transition = "none";   // under the curtain: no cross-fade needed
+      // The story is a full-screen picture that moves with every scroll step: it uses the light pipeline (no ambient
+      // occlusion pass, the GPU's own anti-aliasing), so scrolling stays fluid. The designer keeps the full one.
+      k = await createKitchen(canvas, { quality: "low", ticker: gsap.ticker });
       draw();
       k.render();
       canvas.classList.add("is-live");
@@ -446,9 +446,9 @@ function story(gsap, ScrollTrigger) {
     if (fine()) window.addEventListener("pointermove", e => { drift.tx = e.clientX / innerWidth * 2 - 1; drift.ty = e.clientY / innerHeight * 2 - 1; }, { passive: true });
     const tick = (time, dt) => {
       frames++; spent += Math.min(dt, 100);
-      if (frames === 90) {
+      if (frames === 60) {
         // slower than ~50 fps on average: drop a step (fewer pixels first, then the ambient occlusion)
-        if (spent / frames > 20 && k.level < k.levels) k.degrade();
+        if (spent / frames > 18 && k.level < k.levels) k.degrade();
         frames = spent = 0;
       }
       drift.x += (drift.tx - drift.x) * 0.06; drift.y += (drift.ty - drift.y) * 0.06;
@@ -470,75 +470,26 @@ function story(gsap, ScrollTrigger) {
   };
 
   /* ---------- the entrance ----------
-     A dark room seen from its far end; the gate opens (first visit), the camera travels in, the light comes up and
-     the pendants glow, then the headline rises. The curtain waits for the 3D kitchen, but never long: if it is not
-     ready in time the poster plays a shorter version and the 3D kitchen fades in under it later. */
+     No waiting: the first frame already shows the finished kitchen (the poster still) under the headline. The
+     picture settles in like a camera pushing in while the light comes up, and the headline rises with it; the whole
+     opening is over in about two seconds and the page scrolls from the first moment. The live 3D kitchen loads
+     afterwards, when the browser is idle, and fades in over the still from the same viewpoint. */
   const words = splitWords($(".hero-title"));
-  const curtain = html.classList.contains("play-intro") ? $(".intro") : null;
-  const late = performance.now() > 2600 || window.scrollY > 40;   // scripts came very late, or the page reopened lower down
-  let entering = !late;
-  if (late) {
-    if (curtain) curtain.style.display = "none";
-    if ("requestIdleCallback" in window) requestIdleCallback(boot, { timeout: 1500 });
-    else setTimeout(boot, 400);
-    return;
-  }
-  html.classList.add("intro-js");                                  // from here the curtain is ours (see CSS)
+  const bootLater = () => ("requestIdleCallback" in window ? requestIdleCallback(boot, { timeout: 2500 }) : setTimeout(boot, 1200));
+  if (performance.now() > 4000 || window.scrollY > 40) { bootLater(); return; }  // scripts came late, or the page reopened lower down
+
   const dark = document.createElement("div");
   dark.className = "story-dark";
   canvas.after(dark);
-  gsap.set([".hero-kicker", ".hero-sub", ".hero-actions", ".hero-scroll"], { autoAlpha: 0 });
-  gsap.set([".site-header", ".chapters", ".story-tag"], { opacity: 0 }); // opacity only: the menu stays reachable by keyboard
-  gsap.set(words, { yPercent: 120, rotate: 4 });
-  Object.assign(S, { intro: 0, expo: 0.14, lights: 0, swing: 0.2 }); // the 3D kitchen starts dark, at the far end
-  const wait = ms => new Promise(ok => setTimeout(ok, ms));
-  const t0 = performance.now();
-  const hold = curtain ? 1300 : 0, cap = curtain ? 2900 : 900;
-
-  const play = live => {
-    entering = false;
-    const tl = gsap.timeline({ onComplete: () => { gsap.set([".site-header", ".chapters", ".story-tag"], { clearProps: "opacity,transform" }); dark.remove(); } });
-    if (!live) Object.assign(S, { intro: 1, expo: 1, lights: 1, swing: 0 }); // the 3D kitchen will arrive finished
-    let at = 0;
-    if (curtain) {
-      tl.to(".intro-inner", { autoAlpha: 0, y: -16, duration: 0.55, ease: "power2.in" }, 0)
-        .to(".intro-line", { scaleX: 1, duration: 0.8, ease: "expo.inOut" }, 0.15)
-        .to(".intro-gate-top", { yPercent: -101, duration: 1.6, ease: "expo.inOut" }, 0.8)
-        .to(".intro-gate-bottom", { yPercent: 101, duration: 1.6, ease: "expo.inOut" }, 0.8)
-        .to(".intro-line", { autoAlpha: 0, duration: 0.5 }, 0.9)
-        .set(curtain, { display: "none" });
-      at = 0.8;
-    }
-    if (live) {
-      // the camera travels in from the far end (eased inside setView), swinging round a little
-      tl.to(dark, { opacity: 0, duration: 1.4, ease: "power1.out" }, at)
-        .to(S, { intro: 1, duration: 3.8, ease: "none" }, at)
-        .to(S, { swing: 0, duration: 3.8, ease: "power2.inOut" }, at)
-        .to(S, { expo: 1, duration: 2.6, ease: "power2.out" }, at + 0.15)
-        .to(S, { lights: 1, duration: 1.4, ease: "power1.inOut" }, at + 1.7);
-    } else {
-      tl.fromTo(".story-poster img", { scale: 1.24 }, { scale: 1, duration: 3.6, ease: "expo.out" }, at)
-        .to(dark, { opacity: 0, duration: 2.4, ease: "power2.out" }, at + 0.1);
-    }
-    const text = at + (live ? 2.0 : 1.1);
-    tl.to(words, { yPercent: 0, rotate: 0, duration: 1.7, stagger: 0.06, ease: "expo.out" }, text)
-      .fromTo([".hero-kicker", ".hero-sub", ".hero-actions", ".hero-scroll"], { autoAlpha: 0, y: 24 }, { autoAlpha: 1, y: 0, duration: 1.4, stagger: 0.1, ease: "power3.out" }, text + 0.45)
-      .fromTo(".site-header", { opacity: 0, y: -12 }, { opacity: 1, y: 0, duration: 1.2, ease: "power3.out" }, text + 0.6)
-      .to([".chapters", ".story-tag"], { opacity: 1, duration: 1.2, ease: "power2.out" }, text + 0.9);
-    // a visitor who scrolls or presses a key does not have to wait for the film to finish
-    const hurry = () => { if (tl.isActive()) tl.timeScale(4); };
-    ["wheel", "touchmove", "keydown"].forEach(ev => window.addEventListener(ev, hurry, { once: true, passive: true }));
-  };
-
-  (async () => {
-    let live = false;
-    try {
-      live = await Promise.race([boot(), wait(cap).then(() => false)]);
-      await wait(Math.max(0, hold - (performance.now() - t0)));
-    } finally {
-      play(live && !!k);
-    }
-  })();
+  const open = gsap.timeline({ onComplete: () => { dark.remove(); bootLater(); } });
+  open.fromTo(".story-poster img", { scale: 1.16 }, { scale: 1, duration: 2.6, ease: "expo.out" }, 0)
+    .fromTo(dark, { opacity: 0.82 }, { opacity: 0, duration: 1.5, ease: "power2.out" }, 0)
+    .fromTo(words, { yPercent: 120, rotate: 4 }, { yPercent: 0, rotate: 0, duration: 1.3, stagger: 0.05, ease: "expo.out" }, 0.1)
+    .fromTo([".hero-kicker", ".hero-sub", ".hero-actions", ".hero-scroll"], { autoAlpha: 0, y: 20 }, { autoAlpha: 1, y: 0, duration: 1.1, stagger: 0.07, ease: "power3.out" }, 0.45)
+    .fromTo([".chapters", ".story-tag"], { opacity: 0 }, { opacity: 1, duration: 1, ease: "power2.out", clearProps: "opacity" }, 0.7);
+  // a visitor who scrolls or presses a key at once does not wait for the rest
+  const hurry = () => { if (open.isActive()) open.timeScale(3); };
+  ["wheel", "touchmove", "keydown"].forEach(ev => window.addEventListener(ev, hurry, { once: true, passive: true }));
 }
 
 /* Chapters: the side index of the story lights the chapter on screen. */

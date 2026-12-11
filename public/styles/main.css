@@ -226,8 +226,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .story-veil { position: absolute; inset: 0; opacity: 0; pointer-events: none;
   background: linear-gradient(to left, rgba(247, 244, 239, .92) 0%, rgba(247, 244, 239, .78) 22%, rgba(247, 244, 239, .3) 38%, rgba(247, 244, 239, 0) 50%); }
 .story-mist { position: absolute; inset: 0; opacity: 0; pointer-events: none; background: rgba(247, 244, 239, .78); }
-/* The opening starts in a dark room (added by cinema.js; it removes itself, and CSS clears it if anything stalls) */
-.story-dark { position: absolute; inset: 0; pointer-events: none; background: #0e0c0b; animation: dark-safety .8s ease 5s forwards; }
+/* The opening light comes up (added by cinema.js; it removes itself, and CSS clears it if anything stalls) */
+.story-dark { position: absolute; inset: 0; pointer-events: none; background: #0e0c0b; animation: dark-safety .6s ease 3s forwards; }
 @keyframes dark-safety { to { opacity: 0; } }
 /* Shade measured against the brightest part of the render: the opening text keeps AA contrast */
 .story-shade { position: absolute; inset: 0; pointer-events: none;
@@ -633,26 +633,6 @@ html.lenis, html.lenis body { height: auto; }
 .sw { display: inline-block; overflow: hidden; vertical-align: top; padding-block: .1em .16em; margin-block: -.1em -.16em; }
 .sw-i { display: inline-block; transform-origin: 0 100%; }
 
-/* ---------- Opening curtain (once per visit) ---------- */
-/* Two dark halves meet on a hairline; the hairline is also the loading line. cinema.js opens the gate when the
-   3D kitchen is ready (or after a short wait). Without scripts the curtain fades by itself. */
-.intro { display: none; }
-html.play-intro .intro {
-  display: block; position: fixed; inset: 0; z-index: 500; pointer-events: none; color: var(--cream);
-  animation: intro-out .9s ease 3.4s forwards;
-}
-html.intro-js .intro { animation: none; }
-.intro-gate { position: absolute; left: 0; right: 0; height: 50.5%; background: var(--ink); will-change: transform; }
-.intro-gate-top { top: 0; }
-.intro-gate-bottom { bottom: 0; }
-.intro-inner { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.4rem; padding-bottom: 4.5rem; }
-.intro-mark { width: 54px; height: 54px; fill: currentColor; animation: intro-mark 1.1s var(--ease) .05s both; }
-.intro-word { font-family: var(--f-display); font-size: 1.15rem; letter-spacing: .6em; padding-inline-start: .6em; direction: ltr; animation: intro-word 1.2s var(--ease) .2s both; }
-.intro-line { position: absolute; z-index: 1; left: 0; right: 0; top: 50%; height: 1px; margin-top: -.5px; background: rgba(244, 239, 231, .8); transform: scaleX(0); animation: intro-load 2.8s cubic-bezier(.2, .7, .2, 1) .5s both; }
-@keyframes intro-load { to { transform: scaleX(.14); } }
-@keyframes intro-out { to { opacity: 0; visibility: hidden; } }
-@keyframes intro-mark { from { opacity: 0; transform: translateY(12px) scale(.86); } }
-@keyframes intro-word { from { opacity: 0; letter-spacing: 1.2em; } }
 
 /* ---------- Hero ---------- */
 /* GSAP plays the entrance; until it takes over, the text waits (and shows by itself after 3s if scripts never come) */

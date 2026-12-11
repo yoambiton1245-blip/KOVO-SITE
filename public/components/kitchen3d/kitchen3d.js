@@ -3,7 +3,7 @@
  * Used by the home page story (it draws itself as a sketch and is built piece by piece on scroll)
  * and by the kitchen designer (every surface takes any option from shared/kitchenCatalog.js).
  *
- *   const k = await createKitchen(canvas, { quality: "high" | "low" });
+ *   const k = await createKitchen(canvas, { quality: "high" | "low", ticker: gsap.ticker });
  *   k.setState(designState)  -> Promise (materials load lazily)
  *   k.setBuild(0..1)         0 = empty room with a line sketch, 1 = finished and lit
  *   k.setView("hero" | "sketch" | "build" | "designer" | "island", [to, t])
@@ -76,10 +76,13 @@ export const LAYOUTS = {
   }
 };
 
-export async function createKitchen(canvas, { quality = "high", layout = "family" } = {}) {
+export async function createKitchen(canvas, { quality = "high", layout = "family", ticker = null } = {}) {
   const high = quality === "high";
   const renderer = new T.WebGLRenderer({ canvas, antialias: !high, alpha: false, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, high ? 1.75 : 1.5));
+  // Pixels are the cost of every frame (ambient occlusion runs per pixel): 1.5 is sharp on a retina screen and a
+  // third cheaper than 1.75. degrade() lowers it further on a computer that cannot keep up.
+  const DPR = window.devicePixelRatio || 1;
+  renderer.setPixelRatio(Math.min(DPR, 1.5));
   renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.NeutralToneMapping;
   renderer.toneMappingExposure = 1.0;
@@ -650,8 +653,8 @@ export async function createKitchen(canvas, { quality = "high", layout = "family
     composer.addPass(new T.RenderPass(scene, camera));
     gtao = new T.GTAOPass(scene, camera, 1, 1);
     gtao.blendIntensity = 1;
-    gtao.updateGtaoMaterial({ radius: 0.7, distanceExponent: 1.8, thickness: 1.5, scale: 1.5, samples: 16 });
-    gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
+    gtao.updateGtaoMaterial({ radius: 0.7, distanceExponent: 1.8, thickness: 1.5, scale: 1.5, samples: 12 });
+    gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 8 });
     composer.addPass(gtao);
     composer.addPass(new T.OutputPass());
   }
@@ -662,6 +665,7 @@ export async function createKitchen(canvas, { quality = "high", layout = "family
   const view = { fromName: "hero", toName: "hero", from: viewOf("hero"), to: viewOf("hero"), t: 0 };
   const pointer = { x: 0, y: 0 }, orbit = { yaw: 0, pitch: 0 }, shift = { x: 0, y: 0 };
   let width = 1, height = 1, dirty = true, shadowsDirty = true, raf = 0, disposed = false;
+  let lastShadow = -1e9, shadowTimer = 0;
 
   function applyBuild() {
     const p = build;
@@ -777,15 +781,39 @@ export async function createKitchen(canvas, { quality = "high", layout = "family
     invalidate();
   }
 
-  function render() {
-    raf = 0;
+  // The shadow map is a whole extra pass over the scene. While the kitchen is being built by the scroll it changes on
+  // every frame, so it is redrawn at most ~30 times a second, plus once more when the motion stops.
+  function shadowPass(force) {
+    if (!shadowsDirty) return;
+    const now = performance.now();
+    if (force || now - lastShadow >= 32) {
+      renderer.shadowMap.needsUpdate = true; shadowsDirty = false; lastShadow = now;
+      clearTimeout(shadowTimer); shadowTimer = 0;
+    } else if (!shadowTimer) {
+      shadowTimer = setTimeout(() => { shadowTimer = 0; if (shadowsDirty) invalidate(); }, 40);
+    }
+  }
+  function render(force = true) {
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
     if (disposed) return;
     applyCamera();
-    if (shadowsDirty) { renderer.shadowMap.needsUpdate = true; shadowsDirty = false; }
+    shadowPass(force);
     if (composer) composer.render(); else renderer.render(scene, camera);
     dirty = false;
   }
-  function invalidate() { dirty = true; if (!raf && !disposed) raf = requestAnimationFrame(render); }
+  // With a ticker (GSAP's), the kitchen draws at the end of the same tick that moved the scroll and the timelines:
+  // one loop for the whole page. Without one it schedules its own frame.
+  const onTick = () => { if (dirty && !disposed) render(false); };
+  if (ticker) ticker.add(onTick);
+  function invalidate() {
+    dirty = true;
+    if (!ticker && !raf && !disposed) raf = requestAnimationFrame(() => { raf = 0; render(false); });
+  }
+  // degrade() steps: fewer pixels first (the ambient occlusion keeps its look), then no ambient occlusion
+  const LEVELS = high ? [() => setPR(1.25), () => setPR(1), () => dropAO()] : [() => setPR(1.25), () => setPR(1)];
+  let level = 0;
+  function setPR(v) { renderer.setPixelRatio(Math.min(DPR, v)); }
+  function dropAO() { if (composer) { composer.dispose?.(); composer = null; gtao = null; } }
 
   const ro = new ResizeObserver(resize);
   ro.observe(canvas);
@@ -802,9 +830,10 @@ export async function createKitchen(canvas, { quality = "high", layout = "family
     setLights(v) { v = clamp01(v); if (v !== lightsOn) { lightsOn = v; applyLights(); invalidate(); } },
     setExposure(v) { v = Math.max(0, v); if (v !== exposure) { exposure = v; applyLights(); invalidate(); } },
     setView(from, to = from, t = 0) {
-      if (from !== view.fromName) { view.fromName = from; view.from = viewOf(from); }
-      if (to !== view.toName) { view.toName = to; view.to = viewOf(to); }
-      view.t = t; invalidate();
+      let changed = t !== view.t;
+      if (from !== view.fromName) { view.fromName = from; view.from = viewOf(from); changed = true; }
+      if (to !== view.toName) { view.toName = to; view.to = viewOf(to); changed = true; }
+      if (changed) { view.t = t; invalidate(); }
     },
     /** Rebuild the kitchen in another size ("compact" | "family" | "signature"), keeping its materials. */
     async setLayout(id) {
@@ -819,17 +848,22 @@ export async function createKitchen(canvas, { quality = "high", layout = "family
       invalidate();
     },
     get layout() { return layoutId; },
-    setPointer(x, y) { pointer.x = x; pointer.y = y; invalidate(); },
-    setOrbit(yaw, pitch = 0) { orbit.yaw = yaw; orbit.pitch = pitch; invalidate(); },
+    setPointer(x, y) { if (x !== pointer.x || y !== pointer.y) { pointer.x = x; pointer.y = y; invalidate(); } },
+    // changes too small to see do not cost a frame
+    setOrbit(yaw, pitch = 0) {
+      if (Math.abs(yaw - orbit.yaw) > 2e-5 || Math.abs(pitch - orbit.pitch) > 2e-5) { orbit.yaw = yaw; orbit.pitch = pitch; invalidate(); }
+    },
     /** Move the picture by a fraction of the frame (x > 0 moves the kitchen left, y > 0 moves it up). */
-    setShift(x, y = 0) { shift.x = x; shift.y = y; invalidate(); },
+    setShift(x, y = 0) { if (x !== shift.x || y !== shift.y) { shift.x = x; shift.y = y; invalidate(); } },
     get quality() { return composer ? "high" : "low"; },
-    /** Drop the ambient occlusion pass and render fewer pixels (called when frames are too slow). */
+    /** One step lighter: fewer pixels, then no ambient occlusion (called when frames are too slow). */
     degrade() {
-      if (composer) { composer.dispose?.(); composer = null; gtao = null; }
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+      if (level >= LEVELS.length) return;
+      LEVELS[level++]();
       resize();
     },
+    get level() { return level; },
+    get levels() { return LEVELS.length; },
     render() { render(); },
     invalidate,
     resize,
@@ -840,6 +874,8 @@ export async function createKitchen(canvas, { quality = "high", layout = "family
     dispose() {
       disposed = true;
       if (raf) cancelAnimationFrame(raf);
+      if (ticker) ticker.remove(onTick);
+      clearTimeout(shadowTimer);
       ro.disconnect();
       scene.traverse(o => { if (o.geometry) o.geometry.dispose(); });
       composer?.dispose?.();

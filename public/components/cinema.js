@@ -18,6 +18,11 @@ const html = document.documentElement;
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const fine = () => window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+// Scrub (seconds a scrubbed scene takes to catch up with the scroll). Lenis already glides the scroll itself, so on
+// top of it a scene needs little or no extra lag: stacking two smoothings is what makes a page feel stuck. Touch
+// screens scroll natively (no Lenis), so their scenes get a little smoothing of their own.
+let glide = false;
+const scrub = (withLenis, native) => (glide ? withLenis : native);
 
 export function initCinema() {
   if (!html.classList.contains("motion")) return;
@@ -30,6 +35,7 @@ export function initCinema() {
 
   try {
     const lenis = smoothScroll(gsap, ScrollTrigger);
+    glide = !!lenis;
     story(gsap, ScrollTrigger);
     titles(gsap);
     reel(gsap, ScrollTrigger);
@@ -109,13 +115,15 @@ function smoothScroll(gsap, ScrollTrigger) {
   const Lenis = window.Lenis;
   // Touch screens keep their native scrolling (it is already smooth and the OS knows best)
   if (!Lenis || !fine()) return null;
-  // A slightly slower, heavier glide: a lower lerp eases each wheel step out for longer, and a wheel step
-  // travels a little less. Lenis moves the real window scroll, so ScrollTrigger needs no scroller proxy:
-  // it is updated on every Lenis frame, and both run on GSAP's ticker (one clock, no drift between them).
-  const lenis = new Lenis({ lerp: 0.068, wheelMultiplier: 0.86, smoothWheel: true, autoRaf: false });
+  // One instance, one clock. Lenis moves the real window scroll, so ScrollTrigger needs no scroller proxy: it is
+  // updated on every Lenis frame, and Lenis is stepped by GSAP's ticker (autoRaf off: no second animation loop).
+  // lerp 0.1 = each wheel step eases out over about half a second: smooth, but it answers the wheel at once.
+  const lenis = new Lenis({ lerp: 0.1, wheelMultiplier: 1, smoothWheel: true, autoRaf: false });
   lenis.on("scroll", ScrollTrigger.update);
-  gsap.ticker.add(time => lenis.raf(time * 1000));
+  const tick = time => lenis.raf(time * 1000);
+  gsap.ticker.add(tick);
   gsap.ticker.lagSmoothing(0);
+  addEventListener("pagehide", e => { if (!e.persisted) { gsap.ticker.remove(tick); lenis.destroy(); } });
 
   // Same-page links glide; the URL hash is kept. The skip link stays native so keyboard focus moves with it.
   document.addEventListener("click", e => {
@@ -126,7 +134,7 @@ function smoothScroll(gsap, ScrollTrigger) {
     if (!target) return;
     e.preventDefault();
     // Lenis honours each section's CSS scroll-margin-top (which already clears the fixed header)
-    lenis.scrollTo(id === "top" ? 0 : target, { duration: 2.1, easing: t => (t < 0.5 ? 8 * t ** 4 : 1 - Math.pow(-2 * t + 2, 4) / 2) });
+    lenis.scrollTo(id === "top" ? 0 : target, { duration: 1.6, easing: t => (t < 0.5 ? 8 * t ** 4 : 1 - Math.pow(-2 * t + 2, 4) / 2) });
     if (location.hash !== "#" + id) history.pushState(null, "", "#" + id);
   });
 
@@ -191,7 +199,7 @@ function reel(gsap, ScrollTrigger) {
     const t = track.getBoundingClientRect();
     dist = Math.max(0, t.width - vw);
     // the scroll it takes: a little more than the distance travelled, so the run feels unhurried
-    root.style.height = Math.round(window.innerHeight + dist * 1.3) + "px";
+    root.style.height = Math.round(window.innerHeight + dist * 1.05) + "px";
   };
   measure();
   ScrollTrigger.addEventListener("refreshInit", measure);
@@ -200,6 +208,7 @@ function reel(gsap, ScrollTrigger) {
   const smooth = t => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
   let active = -1;
   const S = { p: 0 };
+  const put = (e, key, el, prop, v) => { if (e[key] !== v) { e[key] = v; el.style[prop] = v; } };
   const apply = () => {
     const x = S.p * dist;
     setX(x);
@@ -211,22 +220,23 @@ function reel(gsap, ScrollTrigger) {
       if (a > 1.6) return;                                    // far off screen: leave it
       const r = smooth((c + 1.05) / 0.6);                     // opening as it arrives from the left
       const k = 1 - r;
-      e.frame.style.clipPath = k > 0.001 ? `inset(${(k * 12).toFixed(2)}% 0% ${(k * 12).toFixed(2)}% ${(k * 100).toFixed(2)}%)` : "none";
-      e.frame.style.transform = `scale(${(1 - Math.min(a, 1) * 0.07).toFixed(4)})`;
-      e.img.style.transform = `translateX(${(-Math.max(-1.3, Math.min(1.3, c)) * 6).toFixed(2)}%) scale(${(1.04 + k * 0.12).toFixed(4)})`;
+      // write a style only when it changes: an unchanged clip or caption costs no paint
+      put(e, "clip", e.frame, "clipPath", k > 0.001 ? `inset(${(k * 12).toFixed(1)}% 0% ${(k * 12).toFixed(1)}% ${(k * 100).toFixed(1)}%)` : "none");
+      put(e, "fs", e.frame, "transform", `scale(${(1 - Math.min(a, 1) * 0.07).toFixed(4)})`);
+      put(e, "is", e.img, "transform", `translateX(${(-Math.max(-1.3, Math.min(1.3, c)) * 6).toFixed(2)}%) scale(${(1.04 + k * 0.12).toFixed(4)})`);
       const o = 1 - smooth((a - 0.32) / 0.4);
-      e.cap.style.opacity = o.toFixed(3);
-      e.cap.style.transform = `translateY(${((1 - o) * 18).toFixed(1)}px)`;
+      put(e, "co", e.cap, "opacity", o.toFixed(2));
+      put(e, "ct", e.cap, "transform", `translateY(${((1 - o) * 18).toFixed(1)}px)`);
     });
     if (best !== active) { active = best; if (now) now.textContent = String(best + 1).padStart(2, "0"); }
     if (fill) fill.style.transform = `scaleX(${S.p.toFixed(4)})`;
   };
   gsap.to(S, {
     p: 1, ease: "none", onUpdate: apply,
-    scrollTrigger: { trigger: root, start: "top top", end: "bottom bottom", scrub: 1.2, invalidateOnRefresh: true }
+    scrollTrigger: { trigger: root, start: "top top", end: "bottom bottom", scrub: scrub(0.4, 0.6), invalidateOnRefresh: true }
   });
   // the first panels open as the scene rises into view
-  gsap.fromTo(track, { yPercent: 8 }, { yPercent: 0, ease: "none", scrollTrigger: { trigger: root, start: "top bottom", end: "top top", scrub: 0.8 } });
+  gsap.fromTo(track, { yPercent: 8 }, { yPercent: 0, ease: "none", scrollTrigger: { trigger: root, start: "top bottom", end: "top top", scrub: scrub(true, 0.3) } });
   apply();
 }
 
@@ -250,7 +260,7 @@ function gallery(gsap, ScrollTrigger) {
         scrollTrigger: { trigger: fig, start: "top 90%", once: true }
       });
       if (desktop()) {
-        gsap.fromTo(img, { yPercent: -5 }, { yPercent: 5, ease: "none", scrollTrigger: { trigger: frame, start: "top bottom", end: "bottom top", scrub: 0.6 } });
+        gsap.fromTo(img, { yPercent: -5 }, { yPercent: 5, ease: "none", scrollTrigger: { trigger: frame, start: "top bottom", end: "bottom top", scrub: scrub(true, 0.3) } });
       }
       const btn = $(".g-btn", fig);
       btn?.addEventListener("pointerenter", () => gsap.to(img, { scale: 1.2, duration: 1.4, ease: "expo.out" }));
@@ -326,7 +336,7 @@ function story(gsap, ScrollTrigger) {
     defaults: { ease: "none" },
     onUpdate: draw,
     scrollTrigger: {
-      trigger: root, start: "top top", end: () => "+=" + (hero.offsetHeight + buildScroll()), scrub: 1.4, invalidateOnRefresh: true,
+      trigger: root, start: "top top", end: () => "+=" + (hero.offsetHeight + buildScroll()), scrub: scrub(0.5, 0.8), invalidateOnRefresh: true,
       onUpdate: self => {
         const time = self.progress * tl.duration();
         const i = Math.max(1, STEP_AT.filter(t => time >= t - 0.05).length);
@@ -385,7 +395,7 @@ function story(gsap, ScrollTrigger) {
   // The designer slides over: the kitchen sinks back
   const des = $(".designer");
   if (des) {
-    gsap.timeline({ scrollTrigger: { trigger: des, start: "top bottom", end: "top top", scrub: 0.8 } })
+    gsap.timeline({ scrollTrigger: { trigger: des, start: "top bottom", end: "top top", scrub: scrub(true, 0.3) } })
       .to(".story-stage", { scale: 0.94, autoAlpha: 0.35, ease: "none" }, 0)
       .to($(".build-sticky", build), { autoAlpha: 0, ease: "none", duration: 0.5 }, 0);
   }
@@ -411,12 +421,12 @@ function story(gsap, ScrollTrigger) {
     try {
       const { createKitchen } = await import("./kitchen3d/kitchen3d.js");
       const high = fine() && window.innerWidth >= 900 && (navigator.hardwareConcurrency || 4) >= 4;
-      k = await createKitchen(canvas, { quality: high ? "high" : "low" });
+      k = await createKitchen(canvas, { quality: high ? "high" : "low", ticker: gsap.ticker });
       if (entering) canvas.style.transition = "none";   // under the curtain: no cross-fade needed
       draw();
       k.render();
       canvas.classList.add("is-live");
-      life(high);
+      life();
       return true;
     } catch (err) {
       console.error(err);
@@ -427,32 +437,36 @@ function story(gsap, ScrollTrigger) {
     }
   })());
 
-  // While the story is on screen: the camera breathes a little and follows the pointer; frames are watched,
-  // and a computer that cannot keep up gets the lighter picture (no ambient occlusion, fewer pixels).
-  const life = high => {
-    let on = false, raf = 0, last = 0, slow = 0, frames = 0;
+  // While the story is on screen: the opening view breathes a little and the camera follows the pointer. This runs
+  // on GSAP's ticker (the clock that also steps Lenis and the scroll timeline), and the kitchen draws at the end of
+  // the same tick, only when something changed: no extra animation loop, no frame of lag behind the scroll.
+  // Frames are watched; a computer that cannot keep up gets a lighter picture, one step at a time.
+  const life = () => {
+    let on = false, added = false, frames = 0, spent = 0;
     if (fine()) window.addEventListener("pointermove", e => { drift.tx = e.clientX / innerWidth * 2 - 1; drift.ty = e.clientY / innerHeight * 2 - 1; }, { passive: true });
-    const loop = now => {
-      raf = on ? requestAnimationFrame(loop) : 0;
-      const dt = last ? now - last : 16; last = now;
-      if (high) {
-        frames++;
-        if (dt > 34) slow++;
-        if (frames === 120) { if (slow > 45 && k.quality === "high") k.degrade(); frames = slow = 0; }
+    const tick = (time, dt) => {
+      frames++; spent += Math.min(dt, 100);
+      if (frames === 90) {
+        // slower than ~50 fps on average: drop a step (fewer pixels first, then the ambient occlusion)
+        if (spent / frames > 20 && k.level < k.levels) k.degrade();
+        frames = spent = 0;
       }
-      drift.x += (drift.tx - drift.x) * 0.05; drift.y += (drift.ty - drift.y) * 0.05;
-      const calm = S.cam < 0.2 ? 1 : 0.35;                     // the opening breathes most
-      drift.yaw = (Math.sin(now / 5200) * 0.035 - drift.x * 0.06) * calm;
+      drift.x += (drift.tx - drift.x) * 0.06; drift.y += (drift.ty - drift.y) * 0.06;
+      // the opening breathes; further on the camera only follows the pointer, so it rests when nothing moves
+      const open = S.cam < 0.2 && S.intro >= 1 ? 1 : 0;
+      const calm = open ? 1 : 0.35;
+      drift.yaw = (Math.sin(time / 5.2) * 0.035 * open - drift.x * 0.06) * calm;
       drift.pitch = drift.y * 0.025 * calm;
       draw();
     };
-    ScrollTrigger.create({
-      trigger: root, start: "top bottom", end: "bottom top",
-      onToggle: self => { on = self.isActive && !document.hidden; if (on && !raf) { last = 0; raf = requestAnimationFrame(loop); } }
-    });
-    document.addEventListener("visibilitychange", () => { on = !document.hidden && ScrollTrigger.isInViewport(root); if (on && !raf) raf = requestAnimationFrame(loop); });
-    on = ScrollTrigger.isInViewport(root);
-    if (on) raf = requestAnimationFrame(loop);
+    const set = v => {
+      on = v && !document.hidden;
+      if (on && !added) { gsap.ticker.add(tick); added = true; frames = spent = 0; }
+      else if (!on && added) { gsap.ticker.remove(tick); added = false; }
+    };
+    ScrollTrigger.create({ trigger: root, start: "top bottom", end: "bottom top", onToggle: self => set(self.isActive) });
+    document.addEventListener("visibilitychange", () => set(ScrollTrigger.isInViewport(root)));
+    set(ScrollTrigger.isInViewport(root));
   };
 
   /* ---------- the entrance ----------
@@ -569,7 +583,7 @@ function about(gsap) {
   if (media && img) {
     gsap.fromTo(media, { clipPath: "inset(0% 0% 100% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 1.8, ease: "expo.inOut", scrollTrigger: { trigger: media, start: "top 85%", once: true } });
     gsap.fromTo(img, { scale: 1.3 }, { scale: 1.08, duration: 2.2, ease: "expo.out", scrollTrigger: { trigger: media, start: "top 85%", once: true } });
-    gsap.fromTo(img, { yPercent: -4 }, { yPercent: 4, ease: "none", scrollTrigger: { trigger: ".about", start: "top bottom", end: "bottom top", scrub: 0.6 } });
+    gsap.fromTo(img, { yPercent: -4 }, { yPercent: 4, ease: "none", scrollTrigger: { trigger: ".about", start: "top bottom", end: "bottom top", scrub: scrub(true, 0.3) } });
   }
   const lead = $(".about-lead");
   if (lead) riseOnEnter(gsap, lead, { stagger: 0.025, start: "top 85%" });
@@ -594,7 +608,7 @@ function process(gsap, ScrollTrigger) {
   gsap.fromTo(list, { "--p": 0 }, {
     "--p": 1, ease: "none",
     scrollTrigger: {
-      trigger: list, start: "top 80%", end: "bottom 72%", scrub: 1,
+      trigger: list, start: "top 80%", end: "bottom 72%", scrub: scrub(0.4, 0.6),
       onUpdate: self => steps.forEach((s, i) => s.classList.toggle("is-active", self.progress >= marks[i] - 0.01))
     }
   });
@@ -628,7 +642,7 @@ function contact(gsap) {
 function footer(gsap) {
   const word = $(".footer-giant span");
   if (!word) return;
-  gsap.fromTo(word, { yPercent: 70 }, { yPercent: 0, ease: "none", scrollTrigger: { trigger: ".site-footer", start: "top bottom", end: "bottom bottom", scrub: 0.6 } });
+  gsap.fromTo(word, { yPercent: 70 }, { yPercent: 0, ease: "none", scrollTrigger: { trigger: ".site-footer", start: "top bottom", end: "bottom bottom", scrub: scrub(true, 0.3) } });
 }
 
 /* Header: steps aside while reading down, returns the moment you scroll up. */

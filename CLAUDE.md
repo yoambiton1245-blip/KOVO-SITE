@@ -59,7 +59,7 @@ JS and CSS are always revalidated, so code changes show up at once.
 - Stills: `public/assets/build/kitchen-hero*.webp` (poster) and `step-1..5.webp` are renders of the same 3D kitchen, made by `PLAYWRIGHT=<path to playwright/index.mjs> node tools/render-stills.mjs` (PNG into /tmp/kovo-stills, then convert to WebP q82). They are the poster, the reduced-motion layout and the fallback when 3D is off. Re-render if the kitchen changes.
 - The designer section slides up over the end of the build scene (negative top margin under `.motion`).
 - Split text wraps words in `.sw > .sw-i` spans; the exact text is unchanged (hero headline, story, testimonials stay verbatim).
-- Only transform / opacity / clip-path are animated. Custom cursor and magnetic buttons (`data-magnetic`) only for a fine pointer.
+- Only transform / opacity / clip-path are animated. Magnetic buttons (`data-magnetic`) only for a fine pointer. No custom cursor: the owner wants the normal mouse pointer (Dec 2026).
 - `cinema.js` re-measures all triggers when the page height changes (ResizeObserver), so gallery loading/filters never break the pinned scenes.
 - Gallery layout comes from `size` in `config/projects.js` (feature / wide / tall / half / small); the first 8 show, the rest behind "לכל הפרויקטים".
 - Text over the hero video must keep AA contrast on the brightest frames; re-measure if the shade or hero text changes.

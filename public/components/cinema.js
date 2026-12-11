@@ -1,5 +1,5 @@
 /**
- * The cinematic layer: smooth scrolling, scroll-driven scenes, text reveals, cursor and magnetic buttons.
+ * The cinematic layer: smooth scrolling, scroll-driven scenes, text reveals and magnetic buttons.
  *
  * Built on GSAP + ScrollTrigger and Lenis (self-hosted in /vendor, loaded with `defer` before main.js).
  * Runs only when boot.js marked the page with "motion" (no reduced-motion wish, no Save-Data). Without it,
@@ -48,13 +48,13 @@ export function initCinema() {
     contact(gsap);
     footer(gsap);
     header(ScrollTrigger);
-    if (fine()) { cursor(gsap); magnetic(gsap); }
+    if (fine()) magnetic(gsap);
   } catch (err) {
     // A failure in the decorative layer must never hide content: undo everything, fall back to the calm page
     console.error(err);
     ScrollTrigger.getAll().forEach(t => t.kill());
     gsap.globalTimeline.getChildren(true, true, false).forEach(tw => { gsap.set(tw.targets(), { clearProps: "all" }); tw.kill(); });
-    html.classList.remove("motion", "has-cursor");
+    html.classList.remove("motion");
     return;
   }
   html.classList.add("cinema-ready");
@@ -659,33 +659,6 @@ function header(ScrollTrigger) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Custom cursor (mouse only): a dot and a trailing ring; grows over links, says "צפייה" over photos. */
-function cursor(gsap) {
-  const c = $(".cursor");
-  if (!c) return;
-  html.classList.add("has-cursor");
-  const dot = $(".cursor-dot", c), ring = $(".cursor-ring", c), label = $(".cursor-label", c);
-  const dx = gsap.quickTo(dot, "x", { duration: 0.12, ease: "power3" }), dy = gsap.quickTo(dot, "y", { duration: 0.12, ease: "power3" });
-  const rx = gsap.quickTo(ring, "x", { duration: 0.5, ease: "power3" }), ry = gsap.quickTo(ring, "y", { duration: 0.5, ease: "power3" });
-  let shown = false;
-  addEventListener("pointermove", e => {
-    if (e.pointerType !== "mouse") return;
-    if (!shown) { shown = true; gsap.set([dot, ring], { x: e.clientX, y: e.clientY }); c.classList.add("is-on"); }
-    dx(e.clientX); dy(e.clientY); rx(e.clientX); ry(e.clientY);
-    const t = e.target instanceof Element ? e.target : null;
-    const typing = t?.closest("input, textarea, select, [contenteditable]");
-    const view = t?.closest(".g-btn");
-    const link = t?.closest("a, button, label, summary, [role='tab']");
-    c.classList.toggle("is-hidden", !!typing);
-    c.classList.toggle("is-view", !!view && !typing);
-    c.classList.toggle("is-link", !!link && !view && !typing);
-    label.textContent = view ? "צפייה" : "";
-  }, { passive: true });
-  document.addEventListener("pointerleave", () => { c.classList.remove("is-on"); shown = false; });
-  addEventListener("pointerdown", () => c.classList.add("is-down"), { passive: true });
-  addEventListener("pointerup", () => c.classList.remove("is-down"), { passive: true });
-}
-
 /* Magnetic buttons (used sparingly: the main calls to action). */
 function magnetic(gsap) {
   $$("[data-magnetic]").forEach(el => {

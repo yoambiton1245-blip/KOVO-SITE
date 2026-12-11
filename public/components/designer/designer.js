@@ -426,7 +426,7 @@ export function initDesigner({ reduceMotion }) {
     el.caption = caption;
     const fine = matchMedia("(pointer: fine) and (min-width: 900px)").matches;
     restore();
-    k3d = await createKitchen(canvas, { quality: fine ? "high" : "low", layout: size });
+    k3d = await createKitchen(canvas, { quality: fine ? "high" : "low", layout: size, ticker: window.gsap?.ticker });
     k3d.setBuild(1);
     k3d.setView("designer");
     syncControls();
